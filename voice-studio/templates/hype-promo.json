@@ -1,0 +1,39 @@
+{
+  "id": "hype-promo",
+  "name_ar": "إعلان تسويقي حماسي",
+  "default_category": "promo",
+  "style": "طاقة عالية، سرعة أعلى قليلاً، ضغط على العروض والأرقام، نبرة خليجية شبابية.",
+  "tips": [
+    "استخدم: يلا، لا يفوتك، الحق",
+    "كرّر العرض مرتين",
+    "[excited] مع ElevenLabs v3"
+  ],
+  "sample": "[excited] يا هلا والله! عروض قمة الشياكة بدت! خصم لين خمسين بالمية على كل التشكيلة… يلا لا يفوتك، الكمية محدودة! قمة الشياكة، الحق قبل لا يخلص!",
+  "providers": {
+    "elevenlabs": {
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.35,
+        "similarity_boost": 0.85,
+        "style": 0.6,
+        "speed": 1.08
+      }
+    },
+    "cartesia": {
+      "model": "sonic-3",
+      "settings": {
+        "speed": 1.1,
+        "emotion": "excited"
+      }
+    },
+    "hakim": {
+      "model": "hakim-v3",
+      "settings": {
+        "speed": 1.08,
+        "voice_prompt": "Energetic young Gulf Arabic male announcer, upbeat, smiling, fast-paced retail ad"
+      }
+    }
+  },
+  "language": "ar",
+  "dialect": "khaleeji"
+}

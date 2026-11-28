@@ -1,0 +1,37 @@
+{
+  "id": "intro",
+  "name_ar": "تعليق تعريفي",
+  "default_category": "intro",
+  "style": "ودود وواضح، سرعة طبيعية، كأنك تشرح لصديق.",
+  "tips": [
+    "عرّف بالفكرة في أول جملتين",
+    "اختم بدعوة واضحة"
+  ],
+  "sample": "هلا فيكم، معكم قمة الشياكة. في هالفيديو بنعرّفكم على أحدث تشكيلة عندنا، وكيف تختار اللبس اللي يناسبك في كل مناسبة.",
+  "providers": {
+    "elevenlabs": {
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.55,
+        "similarity_boost": 0.9,
+        "style": 0.3,
+        "speed": 1.0
+      }
+    },
+    "cartesia": {
+      "model": "sonic-3",
+      "settings": {
+        "speed": 1.0,
+        "emotion": "content"
+      }
+    },
+    "hakim": {
+      "model": "hakim-v2",
+      "settings": {
+        "speed": 1.0
+      }
+    }
+  },
+  "language": "ar",
+  "dialect": "khaleeji"
+}

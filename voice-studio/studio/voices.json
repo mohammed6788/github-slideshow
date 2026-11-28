@@ -1,0 +1,5 @@
+{
+  "_note": "Voice IDs are not secret. 'my_voice' stays empty until you upload a recording AND approve cloning.",
+  "my_voice": {"elevenlabs": "", "cartesia": "", "hakim": ""},
+  "stock_test_voices": {"elevenlabs": "", "cartesia": "", "hakim": ""}
+}

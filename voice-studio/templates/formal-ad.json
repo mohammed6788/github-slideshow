@@ -1,0 +1,38 @@
+{
+  "id": "formal-ad",
+  "name_ar": "إعلان رسمي",
+  "default_category": "ads",
+  "style": "رصين، واثق، إيقاع متوسط، وقفات واضحة بين الجمل، بدون مبالغة.",
+  "tips": [
+    "جمل قصيرة",
+    "اسم العلامة في البداية والنهاية",
+    "تجنّب علامات التعجب"
+  ],
+  "sample": "في قمة الشياكة، نؤمن إن الأناقة تبدأ من التفاصيل. تشكيلتنا الجديدة وصلت، وبانتظاركم في جميع فروعنا. قمة الشياكة… لأنك تستاهل الأفضل.",
+  "providers": {
+    "elevenlabs": {
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.7,
+        "similarity_boost": 0.9,
+        "style": 0.15,
+        "speed": 0.95
+      }
+    },
+    "cartesia": {
+      "model": "sonic-3",
+      "settings": {
+        "speed": 0.95,
+        "emotion": "calm"
+      }
+    },
+    "hakim": {
+      "model": "hakim-v2",
+      "settings": {
+        "speed": 0.95
+      }
+    }
+  },
+  "language": "ar",
+  "dialect": "khaleeji"
+}

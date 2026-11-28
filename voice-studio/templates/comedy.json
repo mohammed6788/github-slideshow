@@ -1,0 +1,38 @@
+{
+  "id": "comedy",
+  "name_ar": "فيديو كوميدي",
+  "default_category": "comedy",
+  "style": "عفوي، تغيّر في النبرة، توقّفات قبل النكتة، ضحكة خفيفة.",
+  "tips": [
+    "[laughs] أو [laugh] للضحك",
+    "اكتب الكلام كما يُنطق بالعامية",
+    "وقفة (…) قبل الإفيه"
+  ],
+  "sample": "تدري وش صار؟ رحت السوق أبي ثوب واحد بس… [laughs] رجعت ومعي شنطتين وعقال جديد! قلت لهم بس أطالع… ما صدقوني في قمة الشياكة.",
+  "providers": {
+    "elevenlabs": {
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.3,
+        "similarity_boost": 0.8,
+        "style": 0.7,
+        "speed": 1.0
+      }
+    },
+    "cartesia": {
+      "model": "sonic-3",
+      "settings": {
+        "speed": 1.0,
+        "emotion": "happy"
+      }
+    },
+    "hakim": {
+      "model": "hakim-v2",
+      "settings": {
+        "speed": 1.0
+      }
+    }
+  },
+  "language": "ar",
+  "dialect": "khaleeji"
+}

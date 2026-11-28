@@ -1,0 +1,4 @@
+mcp>=1.10
+httpx>=0.27
+# optional: speaker-similarity score in comparison tests
+# resemblyzer

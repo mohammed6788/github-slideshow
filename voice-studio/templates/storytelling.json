@@ -1,0 +1,38 @@
+{
+  "id": "storytelling",
+  "name_ar": "سرد قصصي",
+  "default_category": "stories",
+  "style": "هادئ، دافئ، إيقاع أبطأ، تنويع في الطبقة الصوتية، وقفات درامية.",
+  "tips": [
+    "[whispers] أو [whisper] للحظات الحميمة",
+    "فقرات قصيرة",
+    "سرعة 0.9"
+  ],
+  "sample": "قبل عشرين سنة، في دكان صغير بالسوق القديم… كان فيه خياط يقول: الثوب ما يلبسك، أنت اللي تلبسه. ومن هذيك الكلمة… بدت حكاية قمة الشياكة.",
+  "providers": {
+    "elevenlabs": {
+      "model": "eleven_v3",
+      "settings": {
+        "stability": 0.6,
+        "similarity_boost": 0.9,
+        "style": 0.4,
+        "speed": 0.9
+      }
+    },
+    "cartesia": {
+      "model": "sonic-3",
+      "settings": {
+        "speed": 0.9,
+        "emotion": "calm"
+      }
+    },
+    "hakim": {
+      "model": "hakim-v2",
+      "settings": {
+        "speed": 0.9
+      }
+    }
+  },
+  "language": "ar",
+  "dialect": "khaleeji"
+}

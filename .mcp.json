@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "elevenlabs": {
+      "type": "http",
+      "url": "https://api.elevenlabs.io/v1/mcp"
+    },
+    "cartesia": {
+      "type": "http",
+      "url": "https://mcp.cartesia.ai/mcp"
+    },
+    "voice-studio": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["voice-studio/studio/mcp_server.py"]
+    }
+  }
+}
