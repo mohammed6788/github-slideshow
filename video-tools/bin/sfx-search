@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""sfx-search "<query>" [n] : search Wikimedia Commons for real audio recordings (free licenses)."""
+import sys, json, urllib.request, urllib.parse
+q=sys.argv[1]; n=int(sys.argv[2]) if len(sys.argv)>2 else 8
+api="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode({"action":"query","format":"json","generator":"search",
+ "gsrsearch":f"filetype:audio {q}","gsrnamespace":6,"gsrlimit":n,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata","iiextmetadatafilter":"LicenseShortName|Artist"})
+import time
+req=urllib.request.Request(api,headers={"User-Agent":"SfxSearchTool/1.0 (video editing helper)"})
+for k in range(8):
+    try:
+        raw=urllib.request.urlopen(req,timeout=30).read()
+        if raw[:1]==b"{": d=json.loads(raw); break
+    except Exception as e: pass
+    time.sleep(12)
+else: sys.exit("rate limited, try later")
+for p in sorted(d.get("query",{}).get("pages",{}).values(),key=lambda x:x.get("index",0)):
+    ii=p["imageinfo"][0]; md=ii.get("extmetadata",{})
+    print(f"{p['title']}\n   {md.get('LicenseShortName',{}).get('value','?')} | {ii.get('duration','?')}s | {ii['url']}")

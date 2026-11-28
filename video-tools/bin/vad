@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""vad <media> [--gap 0.4] [--thr 0.5] [--json] : speech segments + dead-air gaps (earshot VAD)."""
+import sys, os, json, wave, subprocess, tempfile, argparse
+import numpy as np, earshot
+ap=argparse.ArgumentParser(); ap.add_argument("src"); ap.add_argument("--gap",type=float,default=0.4)
+ap.add_argument("--thr",type=float,default=0.5); ap.add_argument("--json",action="store_true"); a=ap.parse_args()
+t=tempfile.mktemp(suffix=".wav"); subprocess.run(["ffmpeg","-v","error","-y","-i",a.src,"-ac","1","-ar","16000",t],check=True)
+with wave.open(t) as w: x=np.frombuffer(w.readframes(w.getnframes()),"<i2").copy()
+os.remove(t); d=earshot.Detector(); F=256; dt=F/16000
+p=np.array([d.predict_i16(x[i:i+F]) for i in range(0,len(x)-F+1,F)])
+sm=np.convolve(p,np.ones(9)/9,mode="same"); sp=sm>a.thr
+segs=[];s=None
+for i,v in enumerate(sp):
+    if v and s is None: s=i
+    if not v and s is not None: segs.append([s*dt,i*dt]); s=None
+if s is not None: segs.append([s*dt,len(sp)*dt])
+merged=[]
+for g in segs:
+    if merged and g[0]-merged[-1][1]<a.gap: merged[-1][1]=g[1]
+    else: merged.append(g)
+merged=[g for g in merged if g[1]-g[0]>=0.15]
+dur=len(x)/16000; gaps=[]; prev=0.0
+for g in merged:
+    if g[0]-prev>=a.gap: gaps.append([prev,g[0]])
+    prev=g[1]
+if dur-prev>=a.gap: gaps.append([prev,dur])
+if a.json: print(json.dumps({"duration":dur,"speech":merged,"gaps":gaps})); sys.exit()
+spk=sum(b-a_ for a_,b in merged)
+print(f"Duration {dur:.2f}s | speech {spk:.2f}s ({100*spk/dur:.0f}%) | {len(merged)} speech segments")
+print("Speech:"); [print(f"  {a_:6.2f} - {b:6.2f}") for a_,b in merged]
+print(f"Dead air (>= {a.gap}s):"); [print(f"  {a_:6.2f} - {b:6.2f}  ({b-a_:.2f}s)") for a_,b in gaps]

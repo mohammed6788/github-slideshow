@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""listen <media> [--speech] [--spec out.png] : describe what's audible in a file."""
+import sys, subprocess, tempfile, os, wave, numpy as np
+args=sys.argv[1:]
+if not args: print(__doc__); sys.exit(1)
+src=args[0]; tmp=tempfile.mkdtemp(); wav=os.path.join(tmp,'a.wav')
+subprocess.run(['ffmpeg','-v','error','-y','-i',src,'-ac','1','-ar','16000',wav],check=True)
+with wave.open(wav) as w: x=np.frombuffer(w.readframes(w.getnframes()),'<i2').astype(np.float32)/32768
+from mediapipe.tasks.python import audio, BaseOptions
+from mediapipe.tasks.python.components.containers import AudioData
+opt=audio.AudioClassifierOptions(base_options=BaseOptions(model_asset_path='/opt/audiomodels/yamnet.tflite'),max_results=4,score_threshold=0.08)
+clf=audio.AudioClassifier.create_from_options(opt)
+import atexit; atexit.register(lambda: os._exit(0))
+ad=AudioData.create_from_array(x,16000); res=clf.classify(ad)
+print(f"Duration {len(x)/16000:.2f}s")
+music=[]
+for r in res:
+    t=r.timestamp_ms/1000; cats=r.classifications[0].categories
+    rms=np.sqrt(np.mean(x[int(t*16000):int((t+0.975)*16000)]**2)+1e-12); db=20*np.log10(rms)
+    lab=", ".join(f"{c.category_name} {c.score:.2f}" for c in cats) or "(quiet/unclear)"
+    print(f"{t:6.2f}s  {db:6.1f} dBFS  {lab}")
+    music+= [c.score for c in cats if c.category_name in ('Music','Musical instrument','Song','Piano','Guitar','Synthesizer','Drum')]
+print(f"\nMusic detected: {'YES (max %.2f)'%max(music) if music and max(music)>0.2 else 'no'}")
+if '--spec' in args:
+    out=args[args.index('--spec')+1]
+    subprocess.run(['ffmpeg','-v','error','-y','-i',src,'-lavfi','showspectrumpic=s=1600x500:legend=1',out],check=True); print('Spectrogram:',out)
+if '--speech' in args:
+    subprocess.run(['whisper',wav,'--model','medium','--output_format','txt','--output_dir',tmp,'--verbose','False'],capture_output=True)
+    for f in os.listdir(tmp):
+        if f.endswith('.txt'): print('\nSpeech:\n'+open(os.path.join(tmp,f)).read())

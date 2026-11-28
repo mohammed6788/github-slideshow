@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""real-sfx — find a REAL, freely licensed sound effect and cut the best part.
+
+usage: real-sfx "<english query>" [-o out.wav] [--len 3] [--tries 4] [--pd-only]
+
+Searches Wikimedia Commons for audio, downloads the top candidates, scores every
+1-second window with the YAMNet sound classifier against the query words, cuts
+the best --len seconds, loudness-normalizes it, fades in/out, and appends the
+license + source to credits.txt next to the output. Prints the classifier's
+verdict for the final clip, and whether it sounds like music.
+"""
+import sys, os, json, time, wave, subprocess, tempfile, argparse, urllib.request, urllib.parse
+import numpy as np
+
+UA = {"User-Agent": "SfxSearchTool/1.0 (video editing helper)"}
+MUSIC = {"Music", "Musical instrument", "Song", "Singing", "Piano", "Guitar", "Synthesizer",
+         "Drum", "Drum kit", "Drum machine", "Electronic music", "Pop music"}
+
+def die(msg):
+    print(msg); sys.stdout.flush(); os._exit(1)
+
+def fetch(url, binary=False, tries=8, fatal=True):
+    for _ in range(tries):
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()
+            if binary or raw[:1] == b"{":
+                return raw
+        except Exception:
+            pass
+        time.sleep(12)
+    if not fatal: return None
+    die("Wikimedia is rate-limiting this network right now; try again in a minute.")
+
+def search(q, n):
+    api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode({
+        "action": "query", "format": "json", "generator": "search", "gsrsearch": f"filetype:audio {q}",
+        "gsrnamespace": 6, "gsrlimit": n, "prop": "imageinfo", "iiprop": "url|size|extmetadata",
+        "iiextmetadatafilter": "LicenseShortName|Artist"})
+    d = json.loads(fetch(api))
+    out = []
+    for p in sorted(d.get("query", {}).get("pages", {}).values(), key=lambda x: x.get("index", 0)):
+        ii = p["imageinfo"][0]; md = ii.get("extmetadata", {})
+        dur = float(ii.get("duration") or 0)
+        if dur < 1 or dur > 600:  # skip blips and audiobooks
+            continue
+        lic = md.get("LicenseShortName", {}).get("value", "?")
+        artist = md.get("Artist", {}).get("value", "?")
+        import re; artist = re.sub("<[^>]+>", "", artist).strip()
+        out.append(dict(title=p["title"], url=ii["url"].split("?")[0], dur=dur, lic=lic, artist=artist))
+    return out
+
+OK_LIC = {"cc0", "pdm", "by", "by-sa"}   # commercial use + editing allowed
+
+def search_openverse(q, n):
+    api = "https://api.openverse.org/v1/audio/?" + urllib.parse.urlencode({"q": q, "page_size": 20})
+    d = json.loads(fetch(api))
+    out = []
+    for r in d.get("results", []):
+        if r.get("source") == "jamendo" or r.get("category") == "music": continue
+        if r.get("license") not in OK_LIC: continue
+        dur = (r.get("duration") or 0) / 1000
+        if dur < 0.5 or dur > 600: continue
+        lic = ("CC0" if r["license"] == "cc0" else "Public domain" if r["license"] == "pdm"
+               else f"CC {r['license'].upper()} {r.get('license_version') or ''}".strip())
+        out.append(dict(title="File:" + r["title"], url=r["url"], dur=dur, lic=lic,
+                        artist=r.get("creator") or "?", page=r.get("foreign_landing_url", "")))
+    return out[:n]
+
+def classifier():
+    from mediapipe.tasks.python import audio, BaseOptions
+    opt = audio.AudioClassifierOptions(base_options=BaseOptions(model_asset_path="/opt/audiomodels/yamnet.tflite"),
+                                       max_results=8, score_threshold=0.02)
+    return audio.AudioClassifier.create_from_options(opt)
+
+def load16k(path):
+    tmp = tempfile.mktemp(suffix=".wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-ac", "1", "-ar", "16000", tmp], check=True)
+    with wave.open(tmp) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768
+    os.remove(tmp); return x
+
+def windows(clf, x):
+    from mediapipe.tasks.python.components.containers import AudioData
+    res = clf.classify(AudioData.create_from_array(x, 16000))
+    return [(r.timestamp_ms / 1000, {c.category_name: c.score for c in r.classifications[0].categories}) for r in res]
+
+import re as _re
+def _toks(k): return [t.rstrip("s") for t in _re.split(r"[^a-z]+", k.lower()) if t]
+def score(cats, words):
+    s = sum(v for k, v in cats.items() if any(w in _toks(k) for w in words))
+    s -= 0.5 * sum(v for k, v in cats.items() if k in MUSIC or k in ("Silence", "Speech"))
+    return s
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("query"); ap.add_argument("-o", "--out")
+    ap.add_argument("--len", type=float, default=3.0); ap.add_argument("--tries", type=int, default=4)
+    ap.add_argument("--pd-only", action="store_true", help="only public domain / CC0 (no credit needed)")
+    ap.add_argument("--source", choices=["openverse", "commons", "all"], default="all")
+    a = ap.parse_args()
+    out = a.out or a.query.replace(" ", "_") + ".wav"
+    words = [w.lower().rstrip("s") for w in a.query.split() if len(w) > 2]
+    SYN = {"fabric": ["rustle", "tearing", "zipper"], "cloth": ["rustle", "tearing", "zipper"],
+           "clothe": ["rustle", "zipper"], "scissor": ["scissor", "cutlery"], "sewing": ["sewing"],
+           "wind": ["wind", "rustling"], "stream": ["stream", "water", "waterfall"],
+           "brook": ["stream", "water"], "bird": ["bird", "chirp"], "rain": ["rain", "raindrop"],
+           "sea": ["ocean", "wave", "surf"], "wave": ["ocean", "wave", "surf"], "whoosh": ["whoosh", "swoosh", "swish"],
+           "pop": ["pop"], "click": ["click", "tick"], "camera": ["camera", "click"], "door": ["door"]}
+    for w in list(words): words += SYN.get(w, [])
+    cands = []
+    if a.source in ("openverse", "all"): cands += search_openverse(a.query, 8)
+    if a.source in ("commons", "all"): cands += search(a.query, 12)
+    if a.pd_only:
+        cands = [c for c in cands if c["lic"].lower() in ("public domain", "cc0", "pd")]
+    cands.sort(key=lambda c: (c["dur"] > 120, c["dur"] < 1.0))   # prefer clips 1-120s
+    cands = cands[:a.tries]
+    if not cands: die("No usable recordings found for that query.")
+    clf = classifier(); best = None; dl = tempfile.mkdtemp(prefix="realsfx_")
+    for i, c in enumerate(cands):
+        path = os.path.join(dl, f"c{i}" + os.path.splitext(c["url"])[1])
+        data = fetch(c["url"], binary=True, tries=4, fatal=False)
+        if data is None: print(f"  skip (server busy): {c['title']}"); continue
+        open(path, "wb").write(data)
+        x = load16k(path)
+        if np.abs(x).max() < 1e-3: print(f"  skip (silent): {c['title']}"); continue
+        ws = windows(clf, x); n = max(1, int(round(a.len / 0.975)))
+        for j in range(len(ws) - n + 1):
+            sc = sum(score(ws[j + k][1], words) for k in range(n)) / n
+            if best is None or sc > best[0]: best = (sc, c, path, ws[j][0])
+        print(f"  checked: {c['title']} [{c['lic']}] best so far {best[0]:.2f}" if best else f"  checked: {c['title']}")
+        if best and best[0] >= 0.8: break
+    if not best or best[0] <= 0.05:
+        # fallback: trust the search ranking, take the clearest non-music, non-speech window of the top hit
+        fb = None
+        for c in cands:
+            p = os.path.join(dl, f"c{cands.index(c)}" + os.path.splitext(c["url"])[1])
+            if not os.path.exists(p): continue
+            x = load16k(p); ws = windows(clf, x); n = max(1, int(round(a.len / 0.975)))
+            for j in range(len(ws) - n + 1):
+                bad = max(sum(v for k, v in ws[j + k][1].items() if k in MUSIC or k in ("Speech", "Silence")) for k in range(n))
+                seg = x[int(ws[j][0] * 16000):int((ws[j][0] + a.len) * 16000)]
+                sc = float(np.sqrt(np.mean(seg ** 2)) + 1e-9) * (1 - min(bad, 1))
+                if fb is None or sc > fb[0]: fb = (sc, c, p, ws[j][0])
+            break
+        if not fb: die("Nothing in the results actually sounds like that query.")
+        print("  (no classifier label matches this query; using the top search result's clearest part)")
+        best = (0, fb[1], fb[2], fb[3])
+    sc, c, path, start = best; L = a.len
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-t", str(L), "-i", path, "-af",
+        f"aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-20:TP=-2,afade=t=in:d=0.15,afade=t=out:st={max(0, L-0.5)}:d=0.5",
+        out], check=True)
+    ws = windows(clf, load16k(out)); top = {}
+    for _, cats in ws:
+        for k, v in cats.items(): top[k] = max(top.get(k, 0), v)
+    verdict = ", ".join(f"{k} {v:.2f}" for k, v in sorted(top.items(), key=lambda kv: -kv[1])[:4])
+    music = max([v for k, v in top.items() if k in MUSIC] or [0])
+    credit = f"{os.path.basename(out)}: \"{c['title'][5:]}\" by {c['artist']} — {c['lic']} — {c.get('page') or c['url']}"
+    with open(os.path.join(os.path.dirname(os.path.abspath(out)), "credits.txt"), "a") as f: f.write(credit + "\n")
+    print(f"\nSaved {out}  ({L:.1f}s from {start:.1f}s)\nSounds like: {verdict}\n"
+          f"Music: {'YES %.2f' % music if music > 0.2 else 'no'}\nLicense: {c['lic']}  (logged in credits.txt)")
+    os._exit(0)
+
+if __name__ == "__main__":
+    main()
