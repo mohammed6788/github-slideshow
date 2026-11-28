@@ -39,6 +39,7 @@ bash video-tools/install.sh
 | `slowmo` | `slowmo in out 2` / `--fast` | حركة بطيئة حقيقية بـ RIFE (بطيئة: ~25 ث لكل ثانية 360p)، أو سريعة بـ FFmpeg |
 | `upscale` | `upscale img.png --scale 2` | تحسين الجودة بـ Real-ESRGAN (~5–7 ث للصورة). للمقاطع القصيرة فقط |
 | `cutout` | `cutout img.png` | إزالة الخلفية (PNG شفاف) |
+| `vfilter` | `vfilter preview v.mp4` / `vfilter apply in out haram` / `vfilter export cinematic` | فلاتر ألوان مبنية على LUT حقيقية (.cube): natural، cinematic، warm، golden، cool، vivid، film، haram (أبيض نقي للمساجد)، night، bw، sepia. يقبل أي ملف .cube من برامج أخرى، و`--strength` لشدة الفلتر |
 | `new-project` | `new-project اسم` | مجلد مشروع منظّم مع `project.json` (قواعد: بدون موسيقى، الشعار في النهاية) |
 | Remotion | `cd /opt/studio-remotion && npx remotion render src/index.ts BrandTitle out.mp4 --browser-executable=$(ls -d /opt/pw-browsers/chromium-*/chrome-linux*/chrome)` | فيديو برمجي بـ React (قالب عنوان بالهوية موجود) |
 | MoviePy / FFmpeg / OpenCV | من Python أو سطر الأوامر | تحرير آلي، دمج، قص، تحليل |

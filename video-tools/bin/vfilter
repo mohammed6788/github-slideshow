@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""vfilter - colour filters for video and images, built on real 3D LUTs (.cube).
+
+  vfilter list                                  show the presets
+  vfilter preview <video|image> [-t SEC] [-o sheet.jpg]   one frame through every preset, side by side
+  vfilter apply <in> <out> <preset|file.cube> [--strength 0..1]
+  vfilter export <preset> [-o name.cube]        write the preset as a .cube LUT (Premiere / DaVinci / CapCut)
+
+Presets are generated as 33x33x33 LUTs and applied with ffmpeg lut3d, so any .cube file from
+another app works too. --strength blends the graded picture with the original.
+"""
+import sys, os, subprocess, argparse, tempfile
+import numpy as np
+
+N = 33
+def luma(r, g, b): return 0.2126 * r + 0.7152 * g + 0.0722 * b
+def sat(r, g, b, s):
+    y = luma(r, g, b); return y + (r - y) * s, y + (g - y) * s, y + (b - y) * s
+def contrast(x, c, pivot=0.45): return pivot + (x - pivot) * c
+def scurve(x, k):  # gentle filmic S curve (smoothstep blend), k 0..1
+    x = np.clip(x, 0, 1); return x * (1 - k) + x * x * (3 - 2 * x) * k
+def lift_gamma_gain(x, lift=0.0, gamma=1.0, gain=1.0):
+    return np.clip((x * gain + lift * (1 - x)), 0, 1) ** (1 / gamma)
+def split_tone(r, g, b, shadow, highlight, amt):
+    y = luma(r, g, b); ws, wh = (1 - y) ** 2 * amt, y ** 2 * amt
+    return (r + ws * (shadow[0] - 0.5) + wh * (highlight[0] - 0.5), g + ws * (shadow[1] - 0.5) + wh * (highlight[1] - 0.5),
+            b + ws * (shadow[2] - 0.5) + wh * (highlight[2] - 0.5))
+
+def P_natural(r, g, b):   # clean, slightly richer: what a good phone grade looks like
+    r, g, b = sat(r, g, b, 1.10); return [scurve(c, 0.25) for c in (r, g, b)]
+def P_cinematic(r, g, b):  # teal shadows / warm skin
+    r, g, b = [scurve(c, 0.45) for c in (r, g, b)]
+    r, g, b = split_tone(r, g, b, (0.38, 0.52, 0.60), (0.62, 0.53, 0.42), 0.45)
+    return sat(r, g, b, 0.95)
+def P_warm(r, g, b):
+    r, g, b = r * 1.05 + 0.01, g * 1.01, b * 0.92
+    return sat(*[scurve(c, 0.25) for c in (r, g, b)], 1.08)
+def P_golden(r, g, b):    # golden hour glow
+    r, g, b = split_tone(r, g, b, (0.55, 0.47, 0.40), (0.66, 0.56, 0.36), 0.55)
+    r, g, b = [lift_gamma_gain(c, 0.02, 1.05, 1.0) for c in (r, g, b)]
+    return sat(r, g, b, 1.12)
+def P_cool(r, g, b):
+    r, g, b = r * 0.95, g * 1.0, b * 1.06
+    return [scurve(c, 0.25) for c in sat(r, g, b, 0.95)]
+def P_vivid(r, g, b):
+    return [scurve(c, 0.35) for c in sat(r, g, b, 1.30)]
+def P_film(r, g, b):      # faded blacks, soft highlights, muted
+    r, g, b = [lift_gamma_gain(c, 0.06, 1.0, 0.95) for c in (r, g, b)]
+    r, g, b = split_tone(r, g, b, (0.45, 0.50, 0.55), (0.56, 0.52, 0.46), 0.35)
+    return sat(r, g, b, 0.82)
+def P_haram(r, g, b):     # bright clean whites (marble), true skin, no colour cast on white
+    r, g, b = [lift_gamma_gain(c, 0.0, 1.08, 1.03) for c in (r, g, b)]
+    y = luma(r, g, b); m = np.clip((y - 0.6) / 0.4, 0, 1)  # neutralise near-whites
+    r, g, b = [c * (1 - m) + y * m for c in (r, g, b)]
+    return [scurve(c, 0.2) for c in sat(r, g, b, 1.06)]
+def P_night(r, g, b):     # lift shadows, tame orange street light
+    r, g, b = [lift_gamma_gain(c, 0.03, 1.18, 1.0) for c in (r, g, b)]
+    r, g, b = r * 0.97, g, b * 1.04
+    return sat(r, g, b, 1.05)
+def P_bw(r, g, b):
+    y = scurve(luma(r, g, b) * 1.02, 0.5); return y, y, y
+def P_sepia(r, g, b):
+    y = scurve(luma(r, g, b), 0.3); return y * 1.07 + 0.02, y * 0.96, y * 0.80
+
+PRESETS = {"natural": (P_natural, "طبيعي محسّن"), "cinematic": (P_cinematic, "سينمائي (ظلال زرقاء وبشرة دافئة)"),
+           "warm": (P_warm, "دافئ"), "golden": (P_golden, "ساعة ذهبية"), "cool": (P_cool, "بارد"),
+           "vivid": (P_vivid, "ألوان حيوية"), "film": (P_film, "فيلم قديم باهت"),
+           "haram": (P_haram, "أبيض نقي (رخام/مساجد)"), "night": (P_night, "ليلي (رفع الظلال)"),
+           "bw": (P_bw, "أبيض وأسود"), "sepia": (P_sepia, "بني قديم")}
+
+def write_cube(fn, path):
+    v = np.linspace(0, 1, N)
+    with open(path, "w") as f:
+        f.write(f'TITLE "{os.path.basename(path)}"\nLUT_3D_SIZE {N}\n')
+        for bb in v:
+            for gg in v:
+                r = v; g = np.full(N, gg); b = np.full(N, bb)
+                R, G, B = fn(r.copy(), g.copy(), b.copy())
+                for x in zip(np.clip(R, 0, 1), np.clip(G, 0, 1), np.clip(B, 0, 1)):
+                    f.write(f"{x[0]:.6f} {x[1]:.6f} {x[2]:.6f}\n")
+
+def lut_for(name):
+    if name.endswith(".cube"): return name
+    if name not in PRESETS: sys.exit(f"unknown preset '{name}'. run: vfilter list")
+    p = os.path.join(tempfile.gettempdir(), f"vfilter_{name}.cube"); write_cube(PRESETS[name][0], p); return p
+
+def chain(name, strength):
+    lut = lut_for(name).replace(":", "\\:")
+    if strength >= 0.999: return f"lut3d=file='{lut}':interp=tetrahedral"
+    return (f"split[o][g];[g]lut3d=file='{lut}':interp=tetrahedral[gr];"
+            f"[o][gr]blend=all_expr='A*(1-{strength})+B*{strength}'")
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("cmd"); ap.add_argument("args", nargs="*")
+    ap.add_argument("-o", "--out"); ap.add_argument("-t", type=float, default=1.0); ap.add_argument("--strength", type=float, default=1.0)
+    a = ap.parse_args()
+    if a.cmd == "list":
+        for k, (_, d) in PRESETS.items(): print(f"  {k:10s} {d}")
+    elif a.cmd == "export":
+        out = a.out or f"{a.args[0]}.cube"; write_cube(PRESETS[a.args[0]][0], out); print("wrote", out)
+    elif a.cmd == "apply":
+        src, out, name = a.args[:3]
+        img = os.path.splitext(src)[1].lower() in (".jpg", ".jpeg", ".png", ".webp")
+        enc = [] if img else ["-c:v", "libx264", "-crf", "16", "-preset", "slow", "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart"]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-filter_complex", f"[0:v]{chain(name, a.strength)}", *enc, out], check=True)
+        print("wrote", out)
+    elif a.cmd == "preview":
+        src = a.args[0]; out = a.out or "filters_preview.jpg"; tmp = tempfile.mkdtemp(); fr = os.path.join(tmp, "f.png")
+        pre = ["-ss", str(a.t)] if os.path.splitext(src)[1].lower() not in (".jpg", ".jpeg", ".png") else []
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *pre, "-i", src, "-frames:v", "1", "-vf", "scale=360:-2", fr], check=True)
+        names = ["original"] + list(PRESETS)
+        tiles = []
+        for n in names:
+            o = os.path.join(tmp, f"{n}.png")
+            vf = "null" if n == "original" else chain(n, 1.0)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", fr, "-filter_complex",
+                            f"[0:v]{vf},drawtext=text='{n}':x=8:y=8:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.6", o], check=True)
+            tiles.append(o)
+        cols = 6; ins = sum([["-i", t] for t in tiles], []); k = len(tiles)
+        lay = "|".join(f"{(i % cols)}*w0_{(i // cols)}*h0".replace("*w0", "*w0").replace("w0", "w0") for i in range(k))
+        lay = "|".join(("+".join(["w0"] * (i % cols)) or "0") + "_" + ("+".join(["h0"] * (i // cols)) or "0") for i in range(k))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", f"xstack=inputs={k}:layout={lay}:fill=black",
+                        "-frames:v", "1", out], check=True)
+        print("wrote", out)
+    else: print(__doc__)
+
+if __name__ == "__main__":
+    main()
