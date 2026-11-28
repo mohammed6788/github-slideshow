@@ -1,0 +1,13 @@
+{
+  "name": "قمة الشياكة",
+  "tagline": "مصدر الأناقة",
+  "logo": "logo.jpg",
+  "logo_rule": "Official logo is used exactly as provided: no recolor, crop, redraw or effects. Only uniform scaling.",
+  "colors": {"navy_dark": "#001534", "navy": "#00214C", "cyan": "#26CCF6", "silver": "#C9D3DE", "white": "#FFFFFF"},
+  "fonts": {
+    "arabic": "IBM Plex Sans Arabic",
+    "latin_and_numbers": "IBM Plex Sans",
+    "fallback": "Tajawal",
+    "weights": {"title": 700, "subtitle": 600, "body_buttons": 500, "description": 400}
+  }
+}

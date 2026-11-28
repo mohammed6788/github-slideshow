@@ -1,0 +1,333 @@
+<title>استوديو قمة الشياكة</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one-column phone control room — project header, then stacked steps (source → brief → render → versions). */
+:root {
+  --bg: #F3F6FA; --surface: #FFFFFF; --surface-2: #E8EEF5; --fg: #0B1B33; --muted: #5A6B82;
+  --line: #D3DCE7; --navy: #00214C; --accent: #0A8FC0; --accent-fg: #FFFFFF; --ok: #1E8E5A; --warn: #B7791F; --bad: #C0392B;
+  --font: "IBM Plex Sans", "IBM Plex Sans Arabic", Tajawal, system-ui, sans-serif;
+  --r: 14px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #001534; --surface: #062650; --surface-2: #0B3263; --fg: #EAF1F8; --muted: #9DB0C7;
+  --line: #1B4374; --navy: #00214C; --accent: #26CCF6; --accent-fg: #001534; --ok: #4CD68E; --warn: #F2B544; --bad: #FF7B6B; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #001534; --surface: #062650; --surface-2: #0B3263; --fg: #EAF1F8; --muted: #9DB0C7;
+  --line: #1B4374; --navy: #00214C; --accent: #26CCF6; --accent-fg: #001534; --ok: #4CD68E; --warn: #F2B544; --bad: #FF7B6B; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px; line-height: 1.6; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--navy) }
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px }
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--navy); color: #fff;
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 10px max(16px, env(safe-area-inset-right, 0px)); }
+header.top .in { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 12px }
+header.top img { width: 40px; height: 40px; border-radius: 9px }
+header.top h1 { font-size: 17px; font-weight: 700; margin: 0; line-height: 1.2 }
+header.top small { display: block; font-size: 12px; font-weight: 500; color: #9FDDF3 }
+.conn { margin-inline-start: auto; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 99px; background: rgba(255,255,255,.1); white-space: nowrap }
+.conn[data-s="on"] { color: #7CF0B0 } .conn[data-s="off"] { color: #FFB4A8 }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0 }
+.card h2 { font-size: 16px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px }
+.card h2 .n { font: 600 12px/1 var(--font); color: var(--accent); border: 1.5px solid var(--accent); border-radius: 99px; width: 22px; height: 22px; display: inline-grid; place-items: center }
+.hint { font-size: 13px; color: var(--muted); margin: 0 }
+label { font-size: 13px; font-weight: 500; color: var(--muted) }
+input[type=url], input[type=text], textarea, select { width: 100%; font: 500 16px/1.5 var(--font); color: var(--fg); background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0 }
+textarea { min-height: 96px; resize: vertical }
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, .seg label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }
+.row { display: flex; gap: 8px; flex-wrap: wrap } .row > * { flex: 1 1 140px; min-width: 0 }
+button { font: 600 15px/1 var(--font); border-radius: 11px; border: 0; padding: 13px 16px; cursor: pointer; min-height: 46px }
+.btn { background: var(--accent); color: var(--accent-fg) } .btn:disabled { opacity: .5; cursor: default }
+.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line) }
+.wide { width: 100% }
+.seg { display: flex; gap: 6px; flex-wrap: wrap } .seg label { flex: 1 1 64px; text-align: center; border: 1px solid var(--line); border-radius: 10px; padding: 9px 6px;
+  font: 600 14px/1 var(--font); color: var(--fg); cursor: pointer; background: var(--surface-2) }
+.seg input { position: absolute; opacity: 0; pointer-events: none } .seg label:has(input:checked) { background: var(--accent); color: var(--accent-fg); border-color: var(--accent) }
+
+.status { display: flex; flex-direction: column; gap: 8px }
+.pill { align-self: flex-start; font: 600 12px/1 var(--font); padding: 6px 10px; border-radius: 99px; background: var(--surface-2); color: var(--muted) }
+.pill[data-s="queued"], .pill[data-s="analyzing"], .pill[data-s="rendering"], .pill[data-s="uploading"] { color: var(--warn) }
+.pill[data-s="ready"] { color: var(--ok) } .pill[data-s="error"], .pill[data-s="needs_upload"] { color: var(--bad) }
+.bar { height: 8px; background: var(--surface-2); border-radius: 99px; overflow: hidden } .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none } }
+.msg { font-size: 14px; margin: 0; overflow-wrap: anywhere }
+
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.list li { display: flex; gap: 10px; align-items: center; font-size: 14px; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; min-width: 0 }
+.list li span { overflow-wrap: anywhere; min-width: 0; flex: 1 }
+.list li em { font-style: normal; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap }
+.analysis { font-size: 14px; display: flex; flex-direction: column; gap: 8px }
+.analysis h3 { font-size: 14px; font-weight: 600; margin: 4px 0 0 }
+.analysis p, .analysis ul { margin: 0 } .analysis ul { padding-inline-start: 18px }
+.sheet { width: 100%; border-radius: 10px; border: 1px solid var(--line) }
+
+.ver { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px }
+.ver:first-child { border-top: 0; padding-top: 0 }
+.ver video { width: 100%; max-height: 70vh; background: #000; border-radius: 12px }
+.ver .meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+.ver a { color: var(--accent); font-weight: 600; font-size: 14px }
+.copy { font: 500 13px/1.6 "IBM Plex Sans", monospace; background: var(--surface-2); border-radius: 10px; padding: 10px; overflow-wrap: anywhere; user-select: all }
+.empty { text-align: center; color: var(--muted); font-size: 14px; padding: 6px 0 }
+.toast { position: fixed; inset-inline: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: 528px; margin: 0 auto;
+  background: var(--fg); color: var(--bg); padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 500; z-index: 20 }
+</style>
+
+<header class="top"><div class="in">
+  <img src="data:image/jpeg;base64,__LOGO__" alt="شعار قمة الشياكة">
+  <div><h1>استوديو المونتاج</h1><small>قمة الشياكة · مصدر الأناقة</small></div>
+  <span class="conn" id="conn" data-s="wait">جارٍ الاتصال…</span>
+</div></header>
+
+<main class="wrap" dir="rtl" lang="ar">
+  <section class="card" aria-labelledby="pTitle">
+    <div class="row">
+      <div style="flex:2 1 200px"><label for="projSel">المشروع</label>
+        <select id="projSel"><option value="">لا توجد مشاريع بعد</option></select></div>
+      <div style="flex:1 1 110px;display:flex;align-items:flex-end"><button class="ghost wide" id="newProj" type="button">مشروع جديد</button></div>
+    </div>
+    <div class="status" id="statusBox" hidden>
+      <span class="pill" id="pill" data-s="draft">مسودة</span>
+      <div class="bar" role="progressbar" aria-label="تقدم الإنتاج" aria-valuemin="0" aria-valuemax="100" id="barWrap"><i id="bar"></i></div>
+      <p class="msg" id="stageMsg"></p>
+    </div>
+    <p class="hint" id="pTitle">أرسل رابطاً أو ارفع مقاطعك، اكتب طلبك، ثم تابع التقدم هنا. المعالجة الثقيلة تتم على الخادم السحابي.</p>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">1</span>رابط فيديو للتحليل</h2>
+    <p class="hint">Instagram أو TikTok. يُشاهَد الفيديو فعلياً (الصورة والصوت)، وإن تعذّر الوصول نطلب منك رفعه.</p>
+    <input type="url" id="link" inputmode="url" placeholder="https://www.instagram.com/reel/…" dir="ltr" autocomplete="off">
+    <button class="btn" id="sendLink" type="button">حلّل الرابط</button>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">2</span>مقاطعك من الجوال</h2>
+    <p class="hint">حتى 20MB للمقطع. للأكبر ارفعه إلى Google Drive والصق رابط المشاركة بالأسفل.</p>
+    <input type="file" id="files" accept="video/*,audio/*,image/*" multiple hidden>
+    <button class="ghost wide" id="pick" type="button">اختر من الصور أو الملفات</button>
+    <input type="url" id="driveLink" inputmode="url" placeholder="رابط Google Drive لملف كبير (اختياري)" dir="ltr" autocomplete="off">
+    <ul class="list" id="srcList"><li class="empty">لم تُرفع مقاطع بعد</li></ul>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">3</span>تعليمات المونتاج</h2>
+    <textarea id="brief" placeholder="مثال: إعلان حماسي 20 ثانية لعروض الجمعة، ابدأ بأقوى لقطة، نص عربي على الشاشة، موسيقى خفيفة، وتعليق صوتي خليجي."></textarea>
+    <div><label>المقاس</label><div class="seg" role="radiogroup" aria-label="المقاس">
+      <label><input type="radio" name="aspect" value="9:16" checked>9:16</label><label><input type="radio" name="aspect" value="4:5">4:5</label>
+      <label><input type="radio" name="aspect" value="1:1">1:1</label><label><input type="radio" name="aspect" value="16:9">16:9</label></div></div>
+    <div><label>الجودة</label><div class="seg" role="radiogroup" aria-label="الجودة">
+      <label><input type="radio" name="res" value="1080p" checked>1080p</label><label><input type="radio" name="res" value="4k">4K</label></div></div>
+    <button class="btn" id="startEdit" type="button">ابدأ المونتاج</button>
+  </section>
+
+  <section class="card" id="anaCard" hidden>
+    <h2>نتيجة التحليل</h2>
+    <div class="analysis" id="analysis"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">4</span>المعاينة والنسخ النهائية</h2>
+    <div id="versions"><p class="empty">ستظهر هنا كل نسخة جاهزة للمشاهدة والتنزيل.</p></div>
+    <div id="reviseBox" hidden style="display:flex;flex-direction:column;gap:8px">
+      <label for="revise">تعديل على آخر نسخة</label>
+      <textarea id="revise" placeholder="مثال: قصّر المقدمة ثانيتين، كبّر النص، وغيّر اللقطة الأخيرة."></textarea>
+      <button class="btn" id="sendRevise" type="button">أرسل التعديل</button>
+    </div>
+  </section>
+
+  <section class="card" id="fallback" hidden>
+    <h2>إرسال الطلب يدوياً</h2>
+    <p class="hint">لم يصل الطلب تلقائياً إلى Claude. انسخ هذا السطر والصقه في محادثة Claude Code:</p>
+    <div class="copy" id="cmd"></div>
+    <button class="ghost" id="copyCmd" type="button">نسخ</button>
+  </section>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script>
+const SESSION_ID = "__SESSION__";
+const MAX_UPLOAD = 20 * 1024 * 1024;
+const STATUS_AR = { draft: "مسودة", queued: "في الانتظار", analyzing: "يحلّل", rendering: "يُنتج الفيديو", uploading: "يرفع النسخ",
+  ready: "جاهز", error: "خطأ", needs_upload: "يحتاج رفع الفيديو" };
+const $ = id => document.getElementById(id);
+let db = null, assets = null, mcp = null, dl = null, unsub = null, cur = null, curData = null;
+const LS = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
+
+function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 3500) }
+function fmtMB(b) { return (b / 1048576).toFixed(1) + " MB" }
+function safeUrl(u) { return typeof u === "string" && (u.startsWith("https://") || u.startsWith("/_blob/")) ? u : null }
+
+async function boot() {
+  const c = window.claude;
+  [db, assets, mcp, dl] = await Promise.all(["db", "assets", "mcp", "downloads"].map(n => c?.use ? c.use(n).catch(() => null) : null));
+  $("conn").dataset.s = db ? "on" : "off";
+  $("conn").textContent = db ? "متصل بالخادم" : "وضع العرض فقط";
+  if (!db) { ["sendLink", "pick", "startEdit", "newProj"].forEach(id => $(id).disabled = true); return }
+  const timer = setTimeout(() => toast("التحميل يأخذ وقتاً أطول من المعتاد"), 10000);
+  db.collection("projects").orderBy("updatedAt", "desc").limit(40).onSnapshot(s => {
+    clearTimeout(timer);
+    const sel = $("projSel"); sel.textContent = "";
+    if (s.empty) { sel.append(new Option("لا توجد مشاريع بعد — ابدأ بمشروع جديد", "")); return }
+    s.docs.forEach(d => sel.append(new Option(d.data()?.title || "مشروع بدون اسم", d.id)));
+    const want = cur || LS.get("proj");
+    const pick = s.docs.find(d => d.id === want) ? want : s.docs[0].id;
+    sel.value = pick; if (pick !== cur) openProject(pick);
+  }, e => toast("تعذّر قراءة المشاريع: " + e.message));
+}
+
+function openProject(id) {
+  cur = id; LS.set("proj", id);
+  if (unsub) unsub();
+  unsub = db.doc("projects/" + id).onSnapshot(s => { curData = s.data() || {}; render(curData) });
+}
+
+async function ensureProject(title) {
+  if (cur) return cur;
+  const now = Date.now();
+  const ref = await db.collection("projects").add({ title: title || ("مشروع " + new Date().toLocaleDateString("ar")), status: "draft",
+    progress: 0, stage: "", sources: [], links: [], requests: [], versions: [], createdAt: now, updatedAt: now });
+  openProject(ref.id); return ref.id;
+}
+
+async function patch(fields) { await db.doc("projects/" + cur).update({ ...fields, updatedAt: Date.now() }) }
+
+async function wake(action, text) {
+  const msg = `[edit-studio] project=${cur} action=${action}${text ? " — " + text : ""}`;
+  $("cmd").textContent = msg;
+  if (mcp) {
+    try { await mcp.callTool("Claude Code Remote", "send_message", { session_id: SESSION_ID, message: msg });
+      $("fallback").hidden = true; toast("أُرسل الطلب إلى الخادم"); return true } catch (e) { /* fall through */ }
+  }
+  $("fallback").hidden = false; toast("انسخ الطلب وأرسله في المحادثة"); return false;
+}
+
+function render(p) {
+  $("statusBox").hidden = false;
+  const st = p.status || "draft";
+  $("pill").dataset.s = st; $("pill").textContent = STATUS_AR[st] || st;
+  const pr = Math.round((p.progress || 0) * 100); $("bar").style.width = pr + "%"; $("barWrap").setAttribute("aria-valuenow", pr);
+  $("stageMsg").textContent = p.stage || "";
+  if (document.activeElement !== $("brief") && p.brief && !$("brief").value) $("brief").value = p.brief;
+  if (p.aspect) { const a = document.querySelector(`input[name=aspect][value="${CSS.escape(p.aspect)}"]`); if (a) a.checked = true }
+  if (p.resolution) { const r = document.querySelector(`input[name=res][value="${CSS.escape(p.resolution)}"]`); if (r) r.checked = true }
+
+  const ul = $("srcList"); ul.textContent = "";
+  const items = [...(p.links || []).map(l => ({ name: l.url, kind: "رابط", note: l.state || "" })),
+                 ...(p.sources || []).map(s => ({ name: s.name, kind: s.kind || "مقطع", note: s.sizeBytes ? fmtMB(s.sizeBytes) : (s.drive ? "Drive" : "") }))];
+  if (!items.length) { const li = document.createElement("li"); li.className = "empty"; li.textContent = "لم تُرفع مقاطع بعد"; ul.append(li) }
+  items.forEach(it => { const li = document.createElement("li"); const a = document.createElement("span"); a.textContent = it.kind + " · " + it.name;
+    const e = document.createElement("em"); e.textContent = it.note; li.append(a, e); ul.append(li) });
+
+  const an = p.analysis; const box = $("analysis"); box.textContent = "";
+  $("anaCard").hidden = !an;
+  if (an) {
+    const add = (tag, txt) => { if (!txt) return; const el = document.createElement(tag); el.textContent = txt; box.append(el); return el };
+    add("p", an.summary);
+    const sheet = safeUrl(an.sheet_url); if (sheet) { const img = document.createElement("img"); img.className = "sheet"; img.alt = "لقطات من الفيديو"; img.src = sheet; box.append(img) }
+    for (const [title, key] of [["المشاهد", "scenes"], ["الكلام المسموع", "speech"], ["أفضل اللحظات", "best"], ["اقتراحات المونتاج", "suggestions"]]) {
+      const arr = an[key]; if (!Array.isArray(arr) || !arr.length) continue;
+      add("h3", title); const l = document.createElement("ul"); arr.slice(0, 12).forEach(x => { const li = document.createElement("li"); li.textContent = String(x); l.append(li) }); box.append(l);
+    }
+    if (an.source) add("p", "المصدر: " + an.source).className = "hint";
+  }
+
+  const vbox = $("versions"); vbox.textContent = "";
+  const vers = (p.versions || []).slice().reverse();
+  if (!vers.length) { const e = document.createElement("p"); e.className = "empty"; e.textContent = "ستظهر هنا كل نسخة جاهزة للمشاهدة والتنزيل."; vbox.append(e) }
+  vers.forEach(v => {
+    const d = document.createElement("div"); d.className = "ver";
+    const pv = safeUrl(v.preview_url);
+    if (pv) { const vid = document.createElement("video"); vid.controls = true; vid.playsInline = true; vid.preload = "metadata"; vid.src = pv; d.append(vid) }
+    const m = document.createElement("div"); m.className = "meta";
+    [`النسخة ${v.v}`, v.resolution, v.duration_s ? v.duration_s + " ث" : "", v.created ? new Date(v.created).toLocaleString("ar") : ""].filter(Boolean)
+      .forEach(t => { const s = document.createElement("span"); s.textContent = t; m.append(s) });
+    d.append(m);
+    if (v.notes) { const n = document.createElement("p"); n.className = "hint"; n.textContent = v.notes; d.append(n) }
+    const row = document.createElement("div"); row.className = "row";
+    if (pv && dl) { const b = document.createElement("button"); b.className = "ghost"; b.type = "button"; b.textContent = "تنزيل المعاينة الخفيفة";
+      b.onclick = async () => { try { b.disabled = true; const blob = await (await fetch(pv)).blob();
+        await dl.save({ filename: `qimat-alshiakah_v${v.v}_preview.mp4`, data: blob }); toast("تم الحفظ") } catch (e) { toast(e?.code === "declined" ? "أُلغي التنزيل" : "تعذّر التنزيل، افتح الفيديو واضغط مشاركة ← حفظ") } finally { b.disabled = false } };
+      row.append(b) }
+    const parts = Array.isArray(v.master_parts) ? v.master_parts.map(safeUrl).filter(Boolean) : [];
+    if (parts.length) {
+      const fname = `qimat-alshiakah_v${v.v}_${v.resolution || "master"}.mp4`;
+      const join = async (btn, label) => {
+        if (v._blob) return v._blob;
+        const bufs = []; let got = 0;
+        for (let k = 0; k < parts.length; k++) { btn.textContent = `${label} ${Math.round(k / parts.length * 100)}%`;
+          const r = await fetch(parts[k]); if (!r.ok) throw new Error("part " + k); const b = await r.arrayBuffer(); got += b.byteLength; bufs.push(b) }
+        v._blob = new Blob(bufs, { type: "video/mp4" }); return v._blob;
+      };
+      const watch = document.createElement("button"); watch.type = "button"; watch.className = "ghost"; watch.textContent = `شاهد بالجودة الكاملة ${v.resolution || ""}`;
+      watch.onclick = async () => { watch.disabled = true; try { const blob = await join(watch, "يجهّز");
+          let vid = d.querySelector("video"); if (!vid) { vid = document.createElement("video"); vid.controls = true; vid.playsInline = true; d.prepend(vid) }
+          vid.src = URL.createObjectURL(blob); vid.play().catch(() => {}); watch.textContent = `تعرض الآن ${v.resolution || ""}` }
+        catch { toast("تعذّر تحميل النسخة الكاملة"); watch.textContent = "أعد المحاولة" } finally { watch.disabled = false } };
+      row.append(watch);
+      if (dl) { const save = document.createElement("button"); save.type = "button"; save.className = "btn";
+        save.textContent = `نزّل النسخة الكاملة${v.master_bytes ? " (" + fmtMB(v.master_bytes) + ")" : ""}`;
+        save.onclick = async () => { save.disabled = true; const t = save.textContent;
+          try { const blob = await join(save, "يجهّز"); save.textContent = "يحفظ…"; await dl.save({ filename: fname, data: blob }); toast("حُفظ الفيديو — تجده في الملفات/التنزيلات") }
+          catch (e) { toast(e?.code === "declined" ? "أُلغي التنزيل" : e?.code === "too_large" ? "الملف كبير على التنزيل المباشر، اعرضه بالجودة الكاملة ثم شارك ← حفظ" : "تعذّر التنزيل") }
+          finally { save.disabled = false; save.textContent = t } };
+        row.append(save) }
+    }
+    const master = safeUrl(v.master_url);
+    if (master) { const a = document.createElement("a"); a.href = master; a.target = "_blank"; a.rel = "noopener"; a.className = "ghost";
+      a.textContent = `النسخة الكاملة ${v.resolution || ""} (Google Drive)`; a.style.cssText = "display:grid;place-items:center;border:1px solid var(--line);border-radius:11px;min-height:46px;text-decoration:none"; row.append(a) }
+    d.append(row); vbox.append(d);
+  });
+  $("reviseBox").hidden = !vers.length;
+}
+
+$("projSel").onchange = e => e.target.value && openProject(e.target.value);
+$("newProj").onclick = async () => { cur = null; const t = "مشروع " + new Date().toLocaleString("ar", { dateStyle: "short", timeStyle: "short" }); await ensureProject(t); toast("أُنشئ مشروع جديد") };
+$("sendLink").onclick = async () => {
+  const u = $("link").value.trim();
+  if (!/^https:\/\/(www\.|m\.|vm\.|vt\.)?(instagram\.com|tiktok\.com)\//i.test(u)) { toast("الصق رابط Instagram أو TikTok يبدأ بـ https://"); return }
+  await ensureProject("تحليل رابط");
+  const links = [...(curData?.links || []), { url: u, state: "بانتظار التحليل", at: Date.now() }];
+  await patch({ links, status: "queued", progress: 0.05, stage: "أُرسل الرابط للتحليل" });
+  $("link").value = ""; wake("analyze-link", u);
+};
+$("pick").onclick = () => $("files").click();
+$("files").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!files.length) return; await ensureProject("مونتاج جديد");
+  if (!assets) { toast("رفع الملفات غير متاح لك في هذه الصفحة"); return }
+  for (const f of files) {
+    if (f.size > MAX_UPLOAD) { toast(`${f.name} أكبر من 20MB — ارفعه إلى Google Drive والصق الرابط`); continue }
+    try { $("stageMsg").textContent = `يرفع ${f.name}…`;
+      const r = await assets.upload(f, { type: f.type || "video/mp4" });
+      const sources = [...(curData?.sources || []), { asset_id: r.id, url: r.url, name: f.name, sizeBytes: r.sizeBytes, type: r.contentType, at: Date.now() }];
+      curData = { ...curData, sources }; await patch({ sources, stage: `رُفع ${f.name}` }); toast(`رُفع ${f.name}`);
+    } catch (err) { toast(`تعذّر رفع ${f.name}: ${err?.message || err?.code || "خطأ"}`) }
+  }
+};
+$("startEdit").onclick = async () => {
+  await ensureProject("مونتاج جديد");
+  const d = $("driveLink").value.trim(); const brief = $("brief").value.trim();
+  if (!brief) { toast("اكتب تعليمات المونتاج أولاً"); $("brief").focus(); return }
+  let sources = curData?.sources || [];
+  if (d) { if (!/^https:\/\/(drive|docs)\.google\.com\//.test(d)) { toast("رابط Drive غير صحيح"); return }
+    sources = [...sources, { drive: d, name: "ملف من Google Drive", at: Date.now() }]; $("driveLink").value = "" }
+  if (!sources.length && !(curData?.links || []).length) { toast("أضف مقطعاً أو رابطاً أولاً"); return }
+  const aspect = document.querySelector("input[name=aspect]:checked").value, resolution = document.querySelector("input[name=res]:checked").value;
+  const requests = [...(curData?.requests || []), { text: brief, aspect, resolution, at: Date.now() }];
+  await patch({ sources, brief, aspect, resolution, requests, status: "queued", progress: 0.05, stage: "بانتظار الخادم" });
+  wake("render", `${aspect} ${resolution}`);
+};
+$("sendRevise").onclick = async () => {
+  const t = $("revise").value.trim(); if (!t) { toast("اكتب التعديل المطلوب"); return }
+  const requests = [...(curData?.requests || []), { text: t, revision: true, at: Date.now() }];
+  await patch({ requests, status: "queued", progress: 0.05, stage: "تعديل بانتظار الخادم" }); $("revise").value = ""; wake("revise", t);
+};
+$("copyCmd").onclick = async () => { try { await navigator.clipboard.writeText($("cmd").textContent); toast("نُسخ") } catch { const r = document.createRange(); r.selectNodeContents($("cmd")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("حدّد النص وانسخه") } };
+boot();
+</script>

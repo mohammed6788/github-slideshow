@@ -1,0 +1,14 @@
+{
+  "id": "example", "title": "اختبار المحرك", "version": 1,
+  "aspect": "9:16", "resolution": "1080p", "fps": 30,
+  "sources": {"a": "/tmp/claude-0/-home-user-github-slideshow/dc8209de-c9ce-5317-8002-833326f4f28b/scratchpad/media/clipA.mp4", "b": "/tmp/claude-0/-home-user-github-slideshow/dc8209de-c9ce-5317-8002-833326f4f28b/scratchpad/media/clipB_horizontal.mp4", "c": "/tmp/claude-0/-home-user-github-slideshow/dc8209de-c9ce-5317-8002-833326f4f28b/scratchpad/media/clipC_noaudio.mp4"},
+  "timeline": [
+    {"src": "a", "in": 0, "out": 3.5, "text": "عروض قمة الشياكة بدت!", "text_pos": "top"},
+    {"src": "b", "in": 1, "out": 4.5, "speed": 1.25, "text": "خصم لين ٥٠٪"},
+    {"src": "c", "in": 0, "out": 3, "text": "الحق قبل لا يخلص", "text_pos": "center"}
+  ],
+  "transition": 0.3, "keep_source_audio": true, "source_volume": 0.3,
+  "voiceover": {"path": "/tmp/claude-0/-home-user-github-slideshow/dc8209de-c9ce-5317-8002-833326f4f28b/scratchpad/media/vo.mp3", "volume": 1.0, "start": 0.2},
+  "music": {"path": "/tmp/claude-0/-home-user-github-slideshow/dc8209de-c9ce-5317-8002-833326f4f28b/scratchpad/media/music.mp3", "volume": 0.25, "duck": true},
+  "outro": {"text": "مصدر الأناقة", "seconds": 2.0}
+}

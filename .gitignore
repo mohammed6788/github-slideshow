@@ -10,3 +10,4 @@ voice-studio/recordings/**/*.*
 voice-studio/output/**/*.*
 !voice-studio/**/.gitkeep
 __pycache__/
+edit-studio/work/
