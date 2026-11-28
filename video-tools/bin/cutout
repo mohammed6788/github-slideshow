@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""cutout <image> [-o out.png] [--model u2net_human_seg|u2net|isnet-general-use]
+Background removal (rembg). Transparent PNG out. ~8 s per image on CPU."""
+import argparse, os
+from rembg import remove, new_session
+from PIL import Image
+ap=argparse.ArgumentParser(); ap.add_argument("src"); ap.add_argument("-o","--out"); ap.add_argument("--model",default="u2net_human_seg"); a=ap.parse_args()
+out=a.out or os.path.splitext(a.src)[0]+"_cutout.png"
+remove(Image.open(a.src),session=new_session(a.model)).save(out); print("wrote",out)

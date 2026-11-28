@@ -1,0 +1,17 @@
+#!/bin/bash
+# reframe <in> <out> <9:16|16:9|1:1|4:5> [crop|blur] [1080|2160]
+# Change aspect ratio. crop = fill the frame (centre crop); blur = fit inside, blurred copy behind (no cropping).
+set -e
+IN="$1"; OUT="$2"; AR="${3:-9:16}"; MODE="${4:-blur}"; S="${5:-1080}"
+case "$AR" in
+  9:16) W=$S; H=$((S*16/9));; 16:9) H=$S; W=$((S*16/9));; 1:1) W=$S; H=$S;; 4:5) W=$S; H=$((S*5/4));;
+  *) echo "aspect must be 9:16, 16:9, 1:1 or 4:5"; exit 1;;
+esac
+W=$((W/2*2)); H=$((H/2*2))
+if [ "$MODE" = "crop" ]; then
+  VF="scale=$W:$H:force_original_aspect_ratio=increase:flags=lanczos,crop=$W:$H,setsar=1"
+else
+  VF="split[a][b];[a]scale=$W:$H:force_original_aspect_ratio=increase,crop=$W:$H,gblur=sigma=40,eq=brightness=-0.08[bg];[b]scale=$W:$H:force_original_aspect_ratio=decrease:flags=lanczos[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1"
+fi
+ffmpeg -v error -y -i "$IN" -filter_complex "$VF" -c:v libx264 -crf 17 -preset slow -pix_fmt yuv420p -c:a copy -movflags +faststart "$OUT"
+echo "wrote $OUT (${W}x${H}, $MODE)"

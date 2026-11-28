@@ -1,0 +1,12 @@
+#!/bin/bash
+# new-project <name> [root=~/studio-projects]   - creates an organised editing project
+set -e
+N="$1"; R="${2:-$HOME/studio-projects}"; [ -z "$N" ] && { echo "usage: new-project name"; exit 1; }
+P="$R/$(date +%Y%m%d)-$N"; mkdir -p "$P"/{source,reference,analysis,assets/{sfx,logo,fonts,images},overlays,audio,renders,exports}
+cat > "$P/project.json" <<J
+{"name":"$N","created":"$(date -Iseconds)","aspect":"9:16","resolution":"1080x1920","fps":30,
+ "rules":{"music":false,"logo":"end_only","brand_colors":{"navy":"#00183A","silver":"#D9DEE5","sky":"#5EC8F2"}},
+ "sources":[],"renders":[]}
+J
+printf "# %s\n\n- source/ الملفات الأصلية\n- reference/ فيديوهات مرجعية\n- analysis/ تقارير analyze-video\n- assets/ مؤثرات وشعار وخطوط\n- overlays/ ملفات الموشن جرافيك (HTML/Remotion)\n- audio/ الصوت النهائي\n- renders/ نسخ تجريبية\n- exports/ النسخ النهائية\n" "$N" > "$P/README.md"
+echo "$P"

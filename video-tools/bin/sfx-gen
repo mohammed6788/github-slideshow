@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""sfx-gen <type> [-o out.wav] [--len SEC] [--seed N]   |   sfx-gen --pack DIR
+
+Synthesizes NON-MUSICAL sound effects (noise- and transient-based, no melody, no beat):
+  whoosh  whoosh-long  swipe  impact  soft-impact  hit (cinematic, with pre-swell)
+  riser  downer  boom  click  pop  shutter  air (light sweep)  fabric  glitch  tick
+Stereo 48 kHz WAV, peak-normalised. Free to use (generated here, no licence).
+"""
+import sys, os, wave, argparse
+import numpy as np
+
+SR = 48000
+def T(d): return np.arange(int(SR * d)) / SR
+def lp(x, a):
+    a = np.broadcast_to(np.asarray(a, float), x.shape); y = np.empty_like(x); s = 0.0
+    for i in range(len(x)): s += a[i] * (x[i] - s); y[i] = s
+    return y
+def hp(x, a): return x - lp(x, a)
+def nrm(x): return x / (np.abs(x).max() + 1e-9) * 0.9
+
+def gen(kind, L, rng):
+    n = lambda d: rng.standard_normal(int(SR * d))
+    if kind in ("whoosh", "whoosh-long"):
+        d = L or (0.55 if kind == "whoosh" else 1.1); t = T(d); x = n(d)
+        c = 0.015 + 0.22 * np.sin(np.pi * t / d) ** 2
+        w = (lp(x, c) - lp(x, c * 0.2)) * np.sin(np.pi * t / d) ** 2.5; p = t / d
+        return np.stack([w * (1 - 0.6 * p), w * (0.4 + 0.6 * p)], 1)
+    if kind == "swipe":
+        d = L or 0.2; t = T(d); x = n(d); c = 0.05 + 0.6 * t / d
+        return (x - lp(x, c * 0.3)) * np.sin(np.pi * t / d) ** 2
+    if kind in ("impact", "soft-impact"):
+        d = L or 0.7; t = T(d); f = (80 if kind == "impact" else 70) * np.exp(-t * 6) + 40
+        th = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 7) * np.minimum(t / 0.003, 1)
+        nz = lp(n(d), 0.06 if kind == "impact" else 0.04) * np.exp(-t * (14 if kind == "impact" else 18))
+        return th + (0.8 if kind == "impact" else 0.5) * nz
+    if kind == "hit":
+        pre = 0.45; d = L or 2.2; x = np.zeros(int(SR * d)); pt = T(pre)
+        x[:len(pt)] += hp(n(pre), 0.1) * (pt / pre) ** 3 * 0.5; ht = T(d - pre); i = len(pt)
+        x[i:i + len(ht)] += np.sin(2 * np.pi * np.cumsum(55 * np.exp(-ht * 2.5) + 30) / SR) * np.exp(-ht * 2.2) * np.minimum(ht / 0.003, 1)
+        x[i:i + len(ht)] += 0.7 * lp(n(d - pre), 0.12) * np.exp(-ht * 9) + 0.25 * lp(n(d - pre), 0.03) * np.exp(-ht * 1.6)
+        return x
+    if kind in ("riser", "downer"):
+        d = L or 1.5; t = T(d); p = t / d if kind == "riser" else 1 - t / d
+        x = lp(n(d), 0.01 + 0.45 * p ** 2) * (p ** 2 if kind == "riser" else np.sqrt(np.maximum(p, 0)))
+        return x + 0.25 * hp(n(d), 0.4) * p ** 4
+    if kind == "boom":
+        d = L or 1.4; t = T(d)   # explosion-like rumble: low-passed noise, no pitched sweep (pitched sweeps read as a kick drum)
+        rum = lp(lp(n(d), 0.006), 0.012); rum /= np.abs(rum).max()
+        crack = lp(n(d), 0.15) * np.exp(-t * 30)
+        return rum * np.minimum(t / 0.01, 1) * np.exp(-t * 2.2) + 0.5 * crack
+    if kind == "click":
+        d = L or 0.05; t = T(d); return hp(n(d), 0.25) * np.exp(-t * 160)
+    if kind == "tick":
+        d = L or 0.03; t = T(d); return hp(n(d), 0.5) * np.exp(-t * 300)
+    if kind == "pop":
+        d = L or 0.09; t = T(d); x = lp(n(d), 0.25) * np.exp(-t * 60)
+        return x + 0.6 * hp(n(d), 0.05) * np.exp(-t * 200)
+    if kind == "shutter":
+        d = L or 0.18; x = np.zeros(int(SR * d))
+        for st, g in ((0.0, 1.0), (0.085, 0.7)):
+            i = int(st * SR); m = int(0.03 * SR); tt = np.arange(m) / SR
+            x[i:i + m] += (hp(n(0.03), 0.3) * np.exp(-tt * 180) + 0.4 * lp(n(0.03), 0.08) * np.exp(-tt * 120)) * g
+        return x
+    if kind == "air":
+        d = L or 0.7; t = T(d); return lp(hp(n(d), 0.35), 0.2 + 0.6 * t / d) * np.sin(np.pi * t / d) ** 2
+    if kind == "fabric":
+        d = L or 0.9; t = T(d); x = n(d); b = hp(lp(x, 0.35), 0.06)
+        am = lp(np.abs(n(d)) ** 3, 0.0008); am /= am.max()
+        return b * (0.35 + am) * np.sin(np.pi * t / d) ** 1.5
+    if kind == "glitch":
+        d = L or 0.35; x = np.zeros(int(SR * d)); k = 0
+        while k < len(x):
+            m = min(int(rng.uniform(0.008, 0.04) * SR), len(x) - k)
+            seg = hp(rng.standard_normal(m), rng.uniform(0.05, 0.6)) * rng.uniform(0.3, 1)
+            if rng.random() > 0.3: x[k:k + m] += seg
+            k += m
+        return x
+    raise SystemExit(f"unknown type '{kind}'. types: {', '.join(TYPES)}")
+
+TYPES = ["whoosh", "whoosh-long", "swipe", "impact", "soft-impact", "hit", "riser", "downer", "boom",
+         "click", "tick", "pop", "shutter", "air", "fabric", "glitch"]
+
+def save(path, x):
+    x = nrm(x); st = x if x.ndim == 2 else np.stack([x, x], 1)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((st * 32767).astype("<i2").tobytes())
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); ap.add_argument("type", nargs="?"); ap.add_argument("-o", "--out")
+    ap.add_argument("--len", type=float); ap.add_argument("--seed", type=int, default=7); ap.add_argument("--pack")
+    a = ap.parse_args(); rng = np.random.default_rng(a.seed)
+    if a.pack:
+        os.makedirs(a.pack, exist_ok=True)
+        for k in TYPES: save(os.path.join(a.pack, f"{k}.wav"), gen(k, None, rng)); print("wrote", k)
+    elif a.type:
+        out = a.out or f"{a.type}.wav"; save(out, gen(a.type, a.len, rng)); print("wrote", out)
+    else: print(__doc__)

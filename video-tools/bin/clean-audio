@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""clean-audio <in> [-o out] [--strength 0.8] [--lufs -15]
+
+Cleans the dialogue of a video or audio file and keeps the picture untouched:
+  rumble high-pass -> spectral noise reduction (noisereduce, noise profile taken from the
+  quietest parts) -> gentle de-ess / presence EQ -> compression -> loudness normalisation.
+For a video input the cleaned audio is muxed back with the video stream copied (no re-encode).
+"""
+import sys, os, subprocess, tempfile, argparse, wave
+import numpy as np
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("src"); ap.add_argument("-o", "--out")
+    ap.add_argument("--strength", type=float, default=0.8); ap.add_argument("--lufs", type=float, default=-15)
+    a = ap.parse_args()
+    base, ext = os.path.splitext(a.src); out = a.out or f"{base}_clean{ext}"
+    tmp = tempfile.mkdtemp(); raw = os.path.join(tmp, "raw.wav"); den = os.path.join(tmp, "den.wav"); fin = os.path.join(tmp, "fin.wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.src, "-vn", "-ac", "1", "-ar", "48000", "-af", "highpass=f=80", raw], check=True)
+    with wave.open(raw) as w: x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768
+    import noisereduce as nr
+    # noise profile = quietest 10% of 50 ms frames
+    fr = 2400; rms = np.array([np.sqrt(np.mean(x[i:i + fr] ** 2)) for i in range(0, len(x) - fr, fr)])
+    q = [x[i * fr:(i + 1) * fr] for i in np.argsort(rms)[:max(4, len(rms) // 10)]]
+    y = nr.reduce_noise(y=x, sr=48000, y_noise=np.concatenate(q), prop_decrease=a.strength, stationary=True)
+    with wave.open(den, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", den, "-af",
+                    f"equalizer=f=3000:t=q:w=1:g=2,deesser=i=0.3,agate=threshold=0.015:ratio=4:range=0.1:attack=5:release=300,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,"
+                    f"loudnorm=I={a.lufs}:TP=-1.5:LRA=11:linear=true,aresample=48000", "-ac", "2", fin], check=True)
+    has_video = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=index",
+                                "-of", "csv=p=0", a.src], capture_output=True, text=True).stdout.strip()
+    if has_video:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.src, "-i", fin, "-map", "0:v", "-map", "1:a",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", out], check=True)
+    else:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", fin, out], check=True)
+    print("wrote", out)
+
+if __name__ == "__main__":
+    main()
