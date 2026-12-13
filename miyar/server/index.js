@@ -5,8 +5,7 @@ import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
 import { join, normalize, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, createHash } from 'node:crypto';
-import { SqliteStore } from './db.js';
+import { randomUUID, createHash, timingSafeEqual } from 'node:crypto';
 import { PgStore } from './pg.js';
 import { startAutoBackup, encryptBackup, decryptBackup } from './backup.js';
 import { hashPassword, verifyPassword, newToken, tokenHash, passwordProblem } from './auth.js';
@@ -36,13 +35,43 @@ export function visibleEvent(ev, perms) {
 }
 const userView = (r) => ({ id: r.id, username: r.username, name: r.name, role: r.role, extraPerms: JSON.parse(r.extra_perms || '[]'), active: !!r.active });
 
-export async function createApp({ dbFile = process.env.MIYAR_DB || join(ROOT, 'data', 'miyar.db'), ownerUser = process.env.MIYAR_OWNER_USER || 'owner', ownerPassword = process.env.MIYAR_OWNER_PASSWORD, secure = process.env.MIYAR_SECURE === '1', publicDir = join(ROOT, 'public'), shared = join(ROOT, 'shared'), databaseUrl = process.env.MIYAR_DATABASE_URL, pgSchema = process.env.MIYAR_PG_SCHEMA || 'public', store: injected, backupDir = process.env.MIYAR_BACKUP_DIR, backupKey = process.env.MIYAR_BACKUP_KEY, backupEveryMs = Number(process.env.MIYAR_BACKUP_EVERY_MS || 6 * 3600e3), backupKeep = Number(process.env.MIYAR_BACKUP_KEEP || 28) } = {}) {
-  const store = injected || (databaseUrl ? await PgStore.open(databaseUrl, { schema: pgSchema }) : new SqliteStore(dbFile));
-  if ((await store.userCount()) === 0) {
+
+// ── وضع الإنتاج ──────────────────────────────────────────────────────────────
+// يُفعَّل بـ MIYAR_ENV=production أو عند التشغيل على Vercel الإنتاجي. في هذا الوضع يرفض الخادم الإقلاع بإعداد غير آمن
+// بدل أن يعمل بصمت: بلا قاعدة سحابية، أو بكلمة مالك ضعيفة/معروفة، أو بلا مفتاح تشفير للنسخ الاحتياطية.
+export const isProduction = (env = process.env) => env.MIYAR_ENV === 'production' || env.VERCEL_ENV === 'production';
+const BANNED_PW = new Set(['demo', 'password', 'admin', '123456', 'changeme', 'owner']);
+export function productionProblems({ databaseUrl, ownerPassword, backupKey, usersExist }, env = process.env) {
+  const out = [];
+  if (!databaseUrl) out.push('MIYAR_DATABASE_URL (أو DATABASE_URL) غير مضبوط: لا قاعدة بيانات سحابية');
+  if (!usersExist) {
+    if (!ownerPassword) out.push('MIYAR_OWNER_PASSWORD غير مضبوط ولا يوجد مالك بعد');
+    else if (ownerPassword.length < 12) out.push('كلمة مرور المالك يجب ألا تقل عن 12 حرفاً في الإنتاج');
+    else if (BANNED_PW.has(ownerPassword.toLowerCase()) || /demo/i.test(ownerPassword)) out.push('كلمة مرور المالك معروفة أو تجريبية');
+  }
+  if (!backupKey) out.push('MIYAR_BACKUP_KEY غير مضبوط: لا نسخ احتياطي مشفّر');
+  else if (String(backupKey).length < 12) out.push('MIYAR_BACKUP_KEY يجب ألا يقل عن 12 حرفاً');
+  if (env.MIYAR_DEMO === '1') out.push('MIYAR_DEMO مفعّل: ممنوع في الإنتاج');
+  return out;
+}
+const dbUrlFromEnv = (env = process.env) => env.MIYAR_DATABASE_URL || env.DATABASE_URL || env.POSTGRES_URL || undefined;
+
+export async function createApp({ dbFile = process.env.MIYAR_DB || join(ROOT, 'data', 'miyar.db'), ownerUser = process.env.MIYAR_OWNER_USER || 'owner', ownerPassword = process.env.MIYAR_OWNER_PASSWORD, secure = process.env.MIYAR_SECURE === '1' || isProduction(), publicDir = join(ROOT, 'public'), shared = join(ROOT, 'shared'), databaseUrl = dbUrlFromEnv(), pgSchema = process.env.MIYAR_PG_SCHEMA || 'public', store: injected, backupDir = process.env.MIYAR_BACKUP_DIR, backupKey = process.env.MIYAR_BACKUP_KEY, backupEveryMs = Number(process.env.MIYAR_BACKUP_EVERY_MS || 6 * 3600e3), backupKeep = Number(process.env.MIYAR_BACKUP_KEEP || 28), cronSecret = process.env.CRON_SECRET || '' } = {}) {
+  const prod = isProduction();
+  if (prod && !injected && !databaseUrl) throw new Error('وضع الإنتاج: ' + productionProblems({ databaseUrl, ownerPassword, backupKey, usersExist: true })[0]);
+  const store = injected || (databaseUrl ? await PgStore.open(databaseUrl, { schema: pgSchema }) : new (await import('./db.js')).SqliteStore(dbFile));
+  const usersExist = (await store.userCount()) > 0;
+  if (prod) {
+    const problems = productionProblems({ databaseUrl: databaseUrl || (injected ? 'injected' : ''), ownerPassword, backupKey, usersExist });
+    if (problems.length) { await store.close?.().catch?.(() => {}); throw new Error('وضع الإنتاج: ' + problems.join(' | ')); }
+  }
+  if (!usersExist) {
     if (!ownerPassword) throw new Error('لا يوجد مستخدمون. اضبط MIYAR_OWNER_PASSWORD (10 أحرف فأكثر) ثم أعد التشغيل');
     const pr = passwordProblem(ownerPassword, ownerUser);
     if (pr) throw new Error(pr);
-    await store.insertUser({ id: 'u_' + randomUUID().slice(0, 8), username: ownerUser, name: 'المالك', role: 'owner', passHash: hashPassword(ownerPassword) });
+    // إقلاعان متزامنان (نسخ خادم متعددة) قد يحاولان إنشاء المالك معاً: اسم المستخدم UNIQUE فيفشل الثاني، وهذا سليم
+    try { await store.insertUser({ id: 'u_' + randomUUID().slice(0, 8), username: ownerUser, name: 'المالك', role: 'owner', passHash: hashPassword(ownerPassword) }); }
+    catch (e) { if ((await store.userCount()) === 0) throw e; }
   }
   const mem = { st: emptyState(), seq: 0 };
   const refresh = async (s = store) => { for (;;) { const evs = await s.eventsSince(mem.seq); if (!evs.length) break; for (const ev of evs) { apply(mem.st, ev); mem.seq = ev.seq; mem.st.lastSeq = ev.seq; } } };
@@ -75,7 +104,10 @@ export async function createApp({ dbFile = process.env.MIYAR_DB || join(ROOT, 'd
     const u = await store.getUserById(s.user_id); if (!u || !u.active) return null;
     return { ...userView(u), tokenHash: tokenHash(t) };
   };
-  const ip = (req) => req.socket.remoteAddress || '';
+  // خلف وكيل (Vercel) يكون عنوان المقبس عنوان الوكيل لكل الزوار: قفل المحاولات يعتمد عنوان العميل الحقيقي من ترويسة الوكيل.
+  // لا نثق بالترويسة إلا حين نعمل خلف وكيل موثوق (MIYAR_TRUST_PROXY=1 أو بيئة Vercel)، وإلا يستطيع أي زائر انتحال عنوانه.
+  const trustProxy = process.env.MIYAR_TRUST_PROXY === '1' || !!process.env.VERCEL;
+  const ip = (req) => (trustProxy && String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim().slice(0, 64)) || req.socket.remoteAddress || '';
   const cookieStr = (v, maxAge) => `${COOKIE}=${v}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 
   async function api(req, res, url) {
@@ -84,7 +116,11 @@ export async function createApp({ dbFile = process.env.MIYAR_DB || join(ROOT, 'd
       if (req.headers['x-requested-with'] !== 'miyar') return send(res, 403, { error: 'طلب غير موثوق' });
       const o = req.headers.origin; if (o && new URL(o).host !== req.headers.host) return send(res, 403, { error: 'مصدر غير موثوق' });
     }
-    if (path === '/api/health') return send(res, 200, { ok: true });
+    if (path === '/api/health') {
+      // فحص حقيقي للقاعدة بلا كشف أي بيانات: نجاح الاتصال ونسخة المخطط فقط
+      try { const v = store.schemaVersion ? await store.schemaVersion() : null; return send(res, 200, { ok: true, db: store.kind || 'sqlite', schema: v, production: prod }); }
+      catch { return send(res, 503, { ok: false, db: 'unreachable' }); }
+    }
     if (path === '/api/login' && m === 'POST') {
       const b = await readBody(req); const username = String(b.username || '').trim().toLowerCase().slice(0, 60);
       if (await store.recentFails(username, ip(req), Date.now() - LOCK_WINDOW) >= MAX_FAILS) { await store.logAuth(username, ip(req), false, 'محظور مؤقتاً'); return send(res, 429, { error: 'محاولات كثيرة. انتظر 10 دقائق' }); }
@@ -94,6 +130,18 @@ export async function createApp({ dbFile = process.env.MIYAR_DB || join(ROOT, 'd
       if (!ok) return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
       const tok = newToken(); await store.putSession(tokenHash(tok), u.id, SESSION_TTL);
       return send(res, 200, { user: userView(u), perms: [...permsOf(userView(u))] }, { 'Set-Cookie': cookieStr(tok, SESSION_TTL / 1000) });
+    }
+    // نسخة احتياطية مجدولة (Vercel Cron). تُرسل Vercel الترويسة Authorization: Bearer <CRON_SECRET>. بلا CRON_SECRET يبقى المسار معطّلاً.
+    if (path === '/api/cron/backup' && m === 'GET') {
+      const sec = cronSecret;
+      if (!sec || sec.length < 16 || !store.saveBackup || !backupKey) return send(res, 404, { error: 'غير موجود' });
+      const got = String(req.headers.authorization || '');
+      const a = Buffer.from(got), b = Buffer.from('Bearer ' + sec);
+      if (a.length !== b.length || !timingSafeEqual(a, b)) { await store.logAuth('cron', ip(req), false, 'نسخة مجدولة مرفوضة'); return send(res, 401, { error: 'غير مصرّح' }); }
+      const dump = await store.exportAll();
+      await store.saveBackup(encryptBackup(dump, backupKey), 'cron', dump.events.length, backupKeep);
+      await store.logAuth('cron', ip(req), true, 'نسخة احتياطية مجدولة');
+      return send(res, 200, { ok: true, events: dump.events.length });
     }
     const me = await authed(req);
     if (path === '/api/logout' && m === 'POST') { if (me) await store.delSession(me.tokenHash); return send(res, 200, { ok: true }, { 'Set-Cookie': cookieStr('', 0) }); }
@@ -176,11 +224,31 @@ export async function createApp({ dbFile = process.env.MIYAR_DB || join(ROOT, 'd
       await store.logAuth(me.username, ip(req), true, 'تنزيل نسخة احتياطية مشفّرة');
       return send(res, 200, env, { 'Content-Disposition': `attachment; filename="miyar-backup-${new Date().toISOString().slice(0, 10)}.enc.json"` });
     }
+    if (path === '/api/backup/store' && m === 'POST') {
+      if (!perms.has('admin.backup')) return send(res, 403, { error: 'غير مصرّح' });
+      if (!store.saveBackup || !backupKey) return send(res, 501, { error: 'حفظ النسخ داخل القاعدة غير مفعّل (يلزم قاعدة PostgreSQL والمتغير MIYAR_BACKUP_KEY)' });
+      const dump = await store.exportAll(); await store.saveBackup(encryptBackup(dump, backupKey), 'manual', dump.events.length, backupKeep);
+      await store.logAuth(me.username, ip(req), true, 'حفظ نسخة احتياطية في القاعدة');
+      return send(res, 200, { ok: true, events: dump.events.length });
+    }
+    if (path === '/api/backup/list' && m === 'GET') {
+      if (!perms.has('admin.backup')) return send(res, 403, { error: 'غير مصرّح' });
+      return send(res, 200, { backups: store.listBackups ? await store.listBackups() : [] });
+    }
+    const sbm = path.match(/^\/api\/backup\/stored\/(\d{1,12})$/);
+    if (sbm && m === 'GET') {
+      if (!perms.has('admin.backup') || !store.getBackup) return send(res, 403, { error: 'غير مصرّح' });
+      const env = await store.getBackup(Number(sbm[1])); if (!env) return send(res, 404, { error: 'غير موجود' });
+      await store.logAuth(me.username, ip(req), true, 'تنزيل نسخة محفوظة #' + sbm[1]);
+      return send(res, 200, env, { 'Content-Disposition': `attachment; filename="miyar-stored-${sbm[1]}.enc.json"` });
+    }
     if (path === '/api/restore' && m === 'POST') {
       if (!perms.has('admin.backup')) return send(res, 403, { error: 'غير مصرّح' });
       const b = await readBody(req);
       if (b.replace && b.confirm !== 'استعادة') return send(res, 400, { error: 'اكتب كلمة «استعادة» للتأكيد' });
-      let backup = b.backup; if (b.encrypted) { try { backup = decryptBackup(b.encrypted, String(b.passphrase || '')); } catch (e) { return send(res, 400, { error: e.message }); } }
+      let backup = b.backup;
+      if (b.storedId !== undefined) { if (!store.getBackup || !backupKey) return send(res, 501, { error: 'غير مفعّل' }); const env = await store.getBackup(Number(b.storedId)); if (!env) return send(res, 404, { error: 'النسخة غير موجودة' }); try { backup = decryptBackup(env, backupKey); } catch (e) { return send(res, 400, { error: e.message }); } }
+      if (b.encrypted) { try { backup = decryptBackup(b.encrypted, String(b.passphrase || '')); } catch (e) { return send(res, 400, { error: e.message }); } }
       try { await store.restoreAll(backup, { replace: !!b.replace }); await rebuild(); await store.logAuth(me.username, ip(req), true, 'استعادة نسخة احتياطية'); return send(res, 200, { ok: true, events: await store.countEvents() }); }
       catch (e) { return send(res, 400, { error: e.message }); }
     }

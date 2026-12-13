@@ -5,11 +5,14 @@
 //   • منع التكرار: id الحدث UNIQUE.
 //   • لا أسرار هنا: رابط الاتصال يأتي من المتغير MIYAR_DATABASE_URL.
 import pg from 'pg';
+import { createHash } from 'node:crypto';
 
 const LOCK_KEY = 7340218; // مفتاح القفل الاستشاري لكتابة الأحداث
 const LOCK_INIT = 7340219; // مفتاح قفل إنشاء الجداول
 
-const SCHEMA = `
+// الترحيلات: مرقّمة وتُطبَّق مرة واحدة بالترتيب داخل معاملة تحت قفل. لا تُعدَّل ترحيلات سبق تطبيقها؛ يُضاف رقم جديد دائماً.
+// لا ترحيل يحذف بيانات أو يعيد إنشاء جدول موجود. قاعدة أُنشئت قبل نظام الترحيلات تُسجَّل كمطبَّق عليها v1 دون المساس ببياناتها.
+const V1 = `
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
   extra_perms TEXT NOT NULL DEFAULT '[]', pass_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL);
@@ -28,6 +31,11 @@ CREATE TRIGGER events_immutable BEFORE UPDATE OR DELETE ON events FOR EACH ROW E
 DROP TRIGGER IF EXISTS events_no_truncate ON events;
 CREATE TRIGGER events_no_truncate BEFORE TRUNCATE ON events FOR EACH STATEMENT EXECUTE FUNCTION miyar_events_guard();
 `;
+// v2: نسخ احتياطية مشفّرة داخل القاعدة (للتشغيل على خادم بلا قرص دائم). المحتوى مغلّف مشفّر؛ لا نصوص صريحة.
+const V2 = `
+CREATE TABLE IF NOT EXISTS backups(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, ts BIGINT NOT NULL, kind TEXT NOT NULL, events_count INTEGER NOT NULL, bytes INTEGER NOT NULL, envelope TEXT NOT NULL);
+`;
+export const MIGRATIONS = [{ version: 1, name: 'core', sql: V1 }, { version: 2, name: 'db-backups', sql: V2 }];
 
 const rowToEvent = (r) => ({ seq: Number(r.seq), id: r.id, ts: Number(r.ts), serverTs: Number(r.server_ts), user: { id: r.user_id, name: r.user_name }, type: r.type, payload: JSON.parse(r.payload) });
 const num = (r) => ({ ...r, created_at: r.created_at == null ? r.created_at : Number(r.created_at) });
@@ -77,20 +85,41 @@ class Ops {
 export class PgStore extends Ops {
   kind = 'postgres';
   // url: رابط الاتصال (من المتغير MIYAR_DATABASE_URL). schema: لعزل الاختبارات أو تعدد المحلات.
-  static async open(url, { schema = 'public', max = 8 } = {}) {
+  static async open(url, { schema = 'public', max = Number(process.env.MIYAR_PG_POOL || 4) } = {}) {
     if (!/^[a-z_][a-z0-9_]{0,40}$/.test(schema)) throw new Error('اسم المخطط غير صالح');
-    if (schema !== 'public') { const c = new pg.Client({ connectionString: url }); await c.connect(); try { await c.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`); } finally { await c.end(); } }
+    if (schema !== 'public') { const c = new pg.Client({ connectionString: url }); await c.connect(); try { await c.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`); }
+      catch (e) { if (e.code !== '23505' && e.code !== '42P06') throw e; } // إقلاعان متزامنان أنشآ المخطط معاً: سليم
+      finally { await c.end(); } }
     const types = { getTypeParser: (oid, fmt) => (oid === 20 ? Number : pg.types.getTypeParser(oid, fmt)) };
-    const pool = new pg.Pool({ connectionString: url, max, types, options: `-c search_path=${schema}` });
+    // options (search_path) فقط لمخطط غير public: خدمات التجميع (pgbouncer) ترفض معاملات الإقلاع الإضافية
+    const pool = new pg.Pool({ connectionString: url, max, types, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000, ...(schema !== 'public' ? { options: `-c search_path=${schema}` } : {}) });
     pool.on('error', () => {});
     const s = new PgStore(pool); s.schema = schema; await s.init(); return s;
   }
   constructor(pool) { super(pool); this.pool = pool; }
   async init() {
     const c = await this.pool.connect();
-    try { await c.query('BEGIN'); await c.query('SELECT pg_advisory_xact_lock($1)', [LOCK_INIT]); await c.query(SCHEMA); await c.query('COMMIT'); }
-    catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    try {
+      await c.query('BEGIN'); await c.query('SELECT pg_advisory_xact_lock($1)', [LOCK_INIT]);
+      await c.query('CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at BIGINT NOT NULL, checksum TEXT NOT NULL)');
+      const done = new Map((await c.query('SELECT version, checksum FROM schema_migrations')).rows.map((r) => [r.version, r.checksum]));
+      for (const m of MIGRATIONS) {
+        const sum = createHash('sha256').update(m.sql).digest('hex');
+        if (done.has(m.version)) { if (done.get(m.version) !== sum) throw new Error(`الترحيل ${m.version} تغيّر بعد تطبيقه. أضف ترحيلاً جديداً بدل التعديل`); continue; }
+        await c.query(m.sql);
+        await c.query('INSERT INTO schema_migrations VALUES($1,$2,$3,$4)', [m.version, m.name, Date.now(), sum]);
+      }
+      await c.query('COMMIT');
+    } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
   }
+  async schemaVersion() { return (await this.one('SELECT COALESCE(MAX(version),0)::int v FROM schema_migrations')).v; }
+  async saveBackup(envelope, kind, eventsCount, keep = 14) {
+    const body = JSON.stringify(envelope);
+    await this.q('INSERT INTO backups(ts,kind,events_count,bytes,envelope) VALUES($1,$2,$3,$4,$5)', [Date.now(), kind, eventsCount, Buffer.byteLength(body), body]);
+    await this.q('DELETE FROM backups WHERE id NOT IN (SELECT id FROM backups ORDER BY id DESC LIMIT $1)', [keep]);
+  }
+  async listBackups() { return (await this.q('SELECT id,ts,kind,events_count,bytes FROM backups ORDER BY id DESC')).map((r) => ({ ...r, ts: Number(r.ts), id: Number(r.id) })); }
+  async getBackup(id) { const r = await this.one('SELECT envelope FROM backups WHERE id=$1', [id]); return r && JSON.parse(r.envelope); }
   // معاملة واحدة لكل عملية؛ القفل الاستشاري يسلسل الكتّاب (مكافئ BEGIN IMMEDIATE في SQLite)
   async tx(fn) {
     const c = await this.pool.connect();
