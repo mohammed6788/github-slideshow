@@ -1,6 +1,6 @@
 // يخزّن هيكل التطبيق (لا بيانات) ليفتح فوراً ودون إنترنت. البيانات في IndexedDB.
 // الاستراتيجية: من الذاكرة أولاً (فتح فوري حتى مع شبكة ضعيفة) ثم يُحدَّث الملف في الخلفية لتظهر النسخة الجديدة في الفتحة التالية.
-const V = 'miyar-shell-v6';
+const V = 'miyar-shell-v7';
 const SHELL = ['/', '/app.js', '/ui.js', '/icons.js', '/print.js', '/engine.js', '/style.css', '/sw-register.js', '/boot-guard.js', '/shared/core.js', '/manifest.webmanifest', '/fonts/plex-ar-400.woff2', '/fonts/plex-ar-600.woff2', '/fonts/plex-lat-400.woff2', '/fonts/plex-lat-600.woff2'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

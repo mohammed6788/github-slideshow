@@ -138,3 +138,4 @@ main{padding:14px 14px calc(120px + env(safe-area-inset-bottom))}
   #printroot .sheet-a6:last-child{break-after:auto;page-break-after:auto}
   .sheet-a6{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+@media(pointer:coarse){.btn.sm,.top .btn{min-height:44px;min-width:44px}.syncchip{min-height:36px}}
