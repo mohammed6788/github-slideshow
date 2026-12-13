@@ -1,4 +1,6 @@
 public/
+server/
+shared/
 node_modules/
 .vercel/
 .env*
