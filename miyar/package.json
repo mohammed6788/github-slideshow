@@ -1,0 +1,25 @@
+{
+  "name": "miyar",
+  "version": "0.1.0",
+  "description": "مِعيار: نظام إدارة قمة الشياكة للخياطة الرجالية (جودة أولاً)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed.js",
+    "build:demo": "node scripts/build-demo.js"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
+    "@fontsource/noto-sans-arabic": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
