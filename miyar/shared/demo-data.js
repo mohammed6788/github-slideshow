@@ -41,7 +41,7 @@ export function buildDemo(now = Date.now()) {
     const oid = `ord_${n}`;
     // مواعيد التسليم المتأخرة تُنشأ بوقت طلب قديم حتى لا يُرفض تاريخ ماضٍ
     const ts0 = target === 'late' ? now - 12 * day : created;
-    emit(U.reception, 'order.create', { id: oid, no: `D${String(100 + n)}`, customerId: cid, dueDate: dayOf(due), urgent: R() < 0.2, total, deposit: dep, depositId: `pay_${n}`, depositMethod: pick(['نقداً', 'تحويل']), items }, ts0);
+    emit(U.reception, 'order.create', { id: oid, customerId: cid, dueDate: dayOf(due), urgent: R() < 0.2, total, deposit: dep, depositId: `pay_${n}`, depositMethod: pick(['نقداً', 'تحويل']), items }, ts0);
     const stage = (it, to, ts, extra = {}) => emit(U[to === 'cutting' ? 'cutter' : 'tailor'], 'item.stage', { orderId: oid, itemId: it.id, to, ...extra }, ts);
     const advance = (lvl) => items.forEach((it, x) => {
       const t0 = ts0 + (x + 1) * 3600e3;
