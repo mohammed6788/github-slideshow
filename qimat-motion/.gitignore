@@ -1,0 +1,12 @@
+node_modules
+dist
+out
+.DS_Store
+.env
+
+# This repository is public: customer footage, finished ads and the logo stay on your computer.
+public/media/original/*
+public/media/processed/*
+public/brand/logo.*
+exports/*
+!**/.gitkeep
