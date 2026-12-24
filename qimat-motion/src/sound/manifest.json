@@ -1,0 +1,51 @@
+{
+  "impact": {
+    "src": "audio/impacts/cinematic-impact.wav",
+    "role": "دخول عنوان",
+    "prominent": true,
+    "seconds": 1.7,
+    "peakSeconds": 0.013
+  },
+  "whoosh": {
+    "src": "audio/whoosh/short-whoosh.wav",
+    "role": "حركة سريعة",
+    "prominent": false,
+    "seconds": 0.55,
+    "peakSeconds": 0.282
+  },
+  "whooshReverse": {
+    "src": "audio/whoosh/reverse-whoosh.wav",
+    "role": "انتقال بين المشاهد",
+    "prominent": false,
+    "seconds": 0.75,
+    "peakSeconds": 0.685
+  },
+  "fabric": {
+    "src": "audio/fabric/fabric-swish.wav",
+    "role": "كشف القماش",
+    "prominent": false,
+    "seconds": 0.8,
+    "peakSeconds": 0.25
+  },
+  "riser": {
+    "src": "audio/risers/subtle-riser.wav",
+    "role": "تكبير التفاصيل",
+    "prominent": false,
+    "seconds": 1,
+    "peakSeconds": 0.948
+  },
+  "hit": {
+    "src": "audio/impacts/logo-hit.wav",
+    "role": "ظهور الشعار",
+    "prominent": true,
+    "seconds": 3,
+    "peakSeconds": 0.102
+  },
+  "click": {
+    "src": "audio/clicks/soft-digital-click.wav",
+    "role": "حركة النص",
+    "prominent": false,
+    "seconds": 0.09,
+    "peakSeconds": 0.007
+  }
+}
